@@ -12,14 +12,12 @@ import java.time.Duration;
 import java.util.Objects;
 
 
-public final class HttpRateClient implements RateClient {
+public final class HttpRateClient implements EndpointRateClient {
 
-    private final URI endpoint;
     private final HttpClient httpClient;
     private final RateParser parser;
 
-    public HttpRateClient(URI endpoint, RateParser parser) {
-        this.endpoint = Objects.requireNonNull(endpoint, "endpoint");
+    public HttpRateClient(RateParser parser) {
         this.parser = Objects.requireNonNull(parser, "parser");
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2))
@@ -27,7 +25,8 @@ public final class HttpRateClient implements RateClient {
     }
 
     @Override
-    public RateSnapshot fetch() {
+    public RateSnapshot fetch(URI endpoint) {
+        Objects.requireNonNull(endpoint, "endpoint");
         HttpRequest request = HttpRequest.newBuilder(endpoint)
                 .GET()
                 .header("Accept", "application/json")

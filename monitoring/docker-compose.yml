@@ -1,0 +1,35 @@
+services:
+  zookeeper:
+    image: zookeeper:3.9.5
+    container_name: software-design-zookeeper
+    ports:
+      - "2181:2181"
+      - "7070:7070"
+    environment:
+      ZOO_4LW_COMMANDS_WHITELIST: srvr,mntr,stat,ruok
+      ZOO_CFG_EXTRA: "metricsProvider.className=org.apache.zookeeper.metrics.prometheus.PrometheusMetricsProvider metricsProvider.httpPort=7070"
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: software-design-prometheus
+    depends_on:
+      - zookeeper
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: software-design-grafana
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

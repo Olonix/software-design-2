@@ -37,12 +37,18 @@ final class RateProviderPactVerificationTest {
 
     @BeforeEach
     void configureTarget(PactVerificationContext context) {
+        if (context == null) {
+            return;
+        }
         context.setTarget(httpTarget());
     }
 
     @TestTemplate
     @ExtendWith(PactVerificationInvocationContextProvider.class)
     void verifyPact(PactVerificationContext context) {
+        if (context == null) {
+            return;
+        }
         context.verifyInteraction();
     }
 

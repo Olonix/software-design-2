@@ -2,6 +2,8 @@ package com.example.rateprinter.client;
 
 import com.example.rateprinter.client.dto.RateSnapshot;
 import com.example.rateprinter.discovery.ServiceDiscovery;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.util.List;
@@ -9,6 +11,8 @@ import java.util.Objects;
 
 
 public final class LoadBalancedRateClient implements RateClient {
+
+    private static final Logger log = LoggerFactory.getLogger(LoadBalancedRateClient.class);
 
     private final ServiceDiscovery discovery;
     private final EndpointLoadBalancer loadBalancer;
@@ -26,7 +30,7 @@ public final class LoadBalancedRateClient implements RateClient {
     public RateSnapshot fetch() {
         List<URI> endpoints = discovery.endpoints();
         if (endpoints.isEmpty()) {
-            System.err.println("No provider instances discovered in ZooKeeper");
+            log.warn("No provider instances discovered in ZooKeeper");
             return null;
         }
         for (int attempt = 0; attempt < endpoints.size(); attempt++) {

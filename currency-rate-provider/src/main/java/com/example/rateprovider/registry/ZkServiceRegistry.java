@@ -6,6 +6,8 @@ import org.apache.zookeeper.WatchedEvent;
 import org.apache.zookeeper.Watcher;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.ZooKeeper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class ZkServiceRegistry implements ServiceRegistry, Watcher {
 
+    private static final Logger log = LoggerFactory.getLogger(ZkServiceRegistry.class);
     private static final String NODE_PREFIX = "instance-";
     private static final byte[] EMPTY_BYTES = new byte[0];
 
@@ -152,7 +155,7 @@ public final class ZkServiceRegistry implements ServiceRegistry, Watcher {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (KeeperException e) {
-                System.err.printf("Failed to delete ZooKeeper node %s: %s%n", nodePath, e.getMessage());
+                log.warn("Failed to delete ZooKeeper node {}: {}", nodePath, e.getMessage());
             }
         }
     }

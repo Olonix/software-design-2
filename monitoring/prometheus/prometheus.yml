@@ -5,17 +5,17 @@ scrape_configs:
   - job_name: service1
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["172.31.215.206:8080"]
+      - targets: ["host.docker.internal:8080"]
 
   - job_name: service2
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["172.31.215.206:8081"]
+      - targets: ["host.docker.internal:8081"]
 
   - job_name: rate-printer
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["172.31.215.206:8090"]
+      - targets: ["host.docker.internal:8090"]
 
   - job_name: zookeeper
     metrics_path: /metrics

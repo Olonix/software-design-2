@@ -1,0 +1,92 @@
+services:
+  zookeeper:
+    image: zookeeper:3.9.5
+    ports:
+      - "2181:2181"
+      - "7070:7070"
+    environment:
+      ZOO_4LW_COMMANDS_WHITELIST: srvr,mntr,stat,ruok
+      ZOO_CFG_EXTRA: "metricsProvider.className=org.apache.zookeeper.metrics.prometheus.PrometheusMetricsProvider metricsProvider.httpPort=7070"
+
+  service1:
+    build:
+      context: .
+      dockerfile: currency-rate-provider/Dockerfile
+    depends_on:
+      - zookeeper
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      PROVIDER_INSTANCE_NAME: service1
+      PROVIDER_ADVERTISED_HOST: service1
+      PROVIDER_ZK_CONNECT: zookeeper:2181
+      PROVIDER_REGISTRY_PATH: /services/currency-rate-provider
+      APP_SHUTDOWN_TIMEOUT: 20s
+    ports:
+      - "8080:8080"
+    stop_grace_period: 25s
+
+  service2:
+    build:
+      context: .
+      dockerfile: currency-rate-provider/Dockerfile
+    depends_on:
+      - zookeeper
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      PROVIDER_INSTANCE_NAME: service2
+      PROVIDER_ADVERTISED_HOST: service2
+      PROVIDER_ZK_CONNECT: zookeeper:2181
+      PROVIDER_REGISTRY_PATH: /services/currency-rate-provider
+      APP_SHUTDOWN_TIMEOUT: 20s
+    ports:
+      - "8081:8080"
+    stop_grace_period: 25s
+
+  client:
+    build:
+      context: .
+      dockerfile: rate-printer/Dockerfile
+    depends_on:
+      - zookeeper
+      - service1
+      - service2
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8090
+      PRINTER_INSTANCE_NAME: client
+      PRINTER_ZK_CONNECT: zookeeper:2181
+      PRINTER_INTERVAL: 5s
+      PRINTER_REGISTRY_PATH: /services/currency-rate-provider
+      PRINTER_SHUTDOWN_TIMEOUT: 15s
+      APP_SHUTDOWN_TIMEOUT: 20s
+    ports:
+      - "8090:8090"
+    stop_grace_period: 25s
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    depends_on:
+      - zookeeper
+      - service1
+      - service2
+      - client
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro

@@ -1,0 +1,6 @@
+.git
+.m2
+.vscode
+**/target
+monitoring/grafana/data
+pacts

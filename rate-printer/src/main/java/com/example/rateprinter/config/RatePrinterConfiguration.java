@@ -11,14 +11,9 @@ import com.example.rateprinter.util.RateParser;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.time.Duration;
-
 
 @Configuration
 public class RatePrinterConfiguration {
-
-    private static final Duration ZK_SESSION_TIMEOUT = Duration.ofSeconds(10);
-    private static final Duration ZK_CONNECT_TIMEOUT = Duration.ofSeconds(5);
 
     @Bean
     public RateParser rateParser() {
@@ -30,15 +25,21 @@ public class RatePrinterConfiguration {
         return new ZkServiceDiscovery(
                 properties.getZookeeperConnect(),
                 properties.getRegistryPath(),
-                ZK_SESSION_TIMEOUT,
-                ZK_CONNECT_TIMEOUT
+                properties.getZookeeperSessionTimeout(),
+                properties.getZookeeperConnectTimeout()
         );
     }
 
     @Bean
     public HttpRateClient httpRateClient(RateParser rateParser,
                                          PrinterApplicationProperties properties) {
-        return new HttpRateClient(rateParser, properties.getInstanceName(), properties.getClientHeaderName());
+        return new HttpRateClient(
+                rateParser,
+                properties.getInstanceName(),
+                properties.getClientHeaderName(),
+                properties.getHttpConnectTimeout(),
+                properties.getHttpReadTimeout()
+        );
     }
 
     @Bean
@@ -52,6 +53,6 @@ public class RatePrinterConfiguration {
 
     @Bean
     public RatePrinterService ratePrinterService(RateClient rateClient, PrinterApplicationProperties properties) {
-        return new RatePrinterService(rateClient, properties.getInterval());
+        return new RatePrinterService(rateClient, properties.getInterval(), properties.getShutdownTimeout());
     }
 }

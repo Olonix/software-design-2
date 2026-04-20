@@ -7,6 +7,7 @@ import com.example.rateprovider.registry.ServiceRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.context.WebServerInitializedEvent;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -39,6 +40,11 @@ public class ServiceRegistryLifecycle {
         log.info("Registered provider instance {} at {}", properties.getInstanceName(), instance.endpoint());
     }
 
+    @EventListener(ContextClosedEvent.class)
+    public synchronized void unregisterOnShutdown() {
+        closeRegistration();
+    }
+
     @PreDestroy
     public synchronized void close() {
         closeRegistration();
@@ -54,6 +60,10 @@ public class ServiceRegistryLifecycle {
     }
 
     private void closeRegistration() {
+        if (registration == null) {
+            return;
+        }
+        log.info("Unregistering provider instance {}", properties.getInstanceName());
         closeQuietly(registration);
         registration = null;
     }

@@ -1,2 +1,6 @@
 *.class
 libs
+target/
+**/target/
+pacts/
+.m2/

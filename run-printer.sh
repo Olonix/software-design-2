@@ -2,19 +2,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRC="${ROOT}/rate-printer/src/main/java"
-OUT="${ROOT}/rate-printer/out"
-LIBS="${ROOT}/libs"
 
-mkdir -p "${OUT}"
+ZK_CONNECT="${1:-localhost:2181}"
+INTERVAL_SECONDS="${2:-5}"
+REGISTRY_PATH="${3:-/services/currency-rate-provider}"
+INSTANCE_NAME="${4:-client}"
+SERVER_PORT="${5:-8090}"
 
-CP="${OUT}"
-if compgen -G "${LIBS}/*.jar" > /dev/null; then
-  for jar in "${LIBS}"/*.jar; do
-    CP="${CP}:${jar}"
-  done
-fi
-
-javac --release 11 -cp "${CP}" -d "${OUT}" $(find "${SRC}" -name "*.java")
-
-java -cp "${CP}" com.example.rateprinter.RatePrinterApplication "$@"
+mvn -pl rate-printer clean spring-boot:run \
+  -Dspring-boot.run.arguments="--server.port=${SERVER_PORT} --printer.zookeeper-connect=${ZK_CONNECT} --printer.interval=${INTERVAL_SECONDS}s --printer.registry-path=${REGISTRY_PATH} --printer.instance-name=${INSTANCE_NAME}"

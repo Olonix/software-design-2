@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.net.URI;
+import java.util.Collections;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,11 +60,11 @@ final class RateProviderPactConsumerTest {
     }
 
     private Map<String, String> requestHeaders() {
-        return Map.of("Accept", "application/json");
+        return Collections.singletonMap("Accept", "application/json");
     }
 
     private Map<String, String> responseHeaders() {
-        return Map.of("Content-Type", "application/json; charset=utf-8");
+        return Collections.singletonMap("Content-Type", "application/json; charset=utf-8");
     }
 
     private void assertSnapshot(RateSnapshot snapshot) {

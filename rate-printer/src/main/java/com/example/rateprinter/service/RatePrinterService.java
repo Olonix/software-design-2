@@ -2,6 +2,8 @@ package com.example.rateprinter.service;
 
 import com.example.rateprinter.client.RateClient;
 import com.example.rateprinter.client.dto.RateSnapshot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -15,9 +17,12 @@ import java.util.concurrent.TimeUnit;
 public final class RatePrinterService {
 
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final Logger log = LoggerFactory.getLogger(RatePrinterService.class);
+
     private final RateClient rateClient;
     private final Duration interval;
     private final ScheduledExecutorService executor;
+    private boolean started;
 
     public RatePrinterService(RateClient rateClient, Duration interval) {
         this.rateClient = Objects.requireNonNull(rateClient, "rateClient");
@@ -25,21 +30,25 @@ public final class RatePrinterService {
         this.executor = Executors.newSingleThreadScheduledExecutor();
     }
 
-    public void start() {
+    public synchronized void start() {
+        if (started) {
+            return;
+        }
         executor.scheduleAtFixedRate(this::printRate, 0, interval.toSeconds(), TimeUnit.SECONDS);
+        started = true;
     }
 
-    public void stop() {
+    public synchronized void stop() {
         executor.shutdownNow();
     }
 
     private void printRate() {
         RateSnapshot snapshot = rateClient.fetch();
         if (snapshot == null) {
-            System.err.printf("[%s] Rate is unavailable%n", now());
+            log.warn("[{}] Rate is unavailable", now());
             return;
         }
-        System.out.printf("[%s] %s = %s (as of %s)%n",
+        log.info("[{}] {} = {} (as of {})",
                 now(),
                 snapshot.pair(),
                 snapshot.rate(),

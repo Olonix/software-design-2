@@ -2,52 +2,106 @@ package com.example.rateprinter.client;
 
 import com.example.rateprinter.client.dto.RateSnapshot;
 import com.example.rateprinter.util.RateParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
 
 
 public final class HttpRateClient implements EndpointRateClient {
 
-    private final HttpClient httpClient;
+    private static final Logger log = LoggerFactory.getLogger(HttpRateClient.class);
+    private static final int CONNECT_TIMEOUT_MILLIS = (int) Duration.ofSeconds(2).toMillis();
+    private static final int READ_TIMEOUT_MILLIS = (int) Duration.ofSeconds(2).toMillis();
+
     private final RateParser parser;
+    private final String clientName;
+    private final String clientHeaderName;
 
     public HttpRateClient(RateParser parser) {
+        this(parser, "rate-printer", "X-Client-Name");
+    }
+
+    public HttpRateClient(RateParser parser, String clientName, String clientHeaderName) {
         this.parser = Objects.requireNonNull(parser, "parser");
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(2))
-                .build();
+        this.clientName = Objects.requireNonNull(clientName, "clientName");
+        this.clientHeaderName = Objects.requireNonNull(clientHeaderName, "clientHeaderName");
     }
 
     @Override
     public RateSnapshot fetch(URI endpoint) {
         Objects.requireNonNull(endpoint, "endpoint");
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .GET()
-                .header("Accept", "application/json")
-                .build();
+        logRequest(endpoint);
         try {
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                System.err.printf("Unexpected status %d from %s%n", response.statusCode(), endpoint);
-                return null;
-            }
-            return parser.parse(response.body());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            System.err.println("Rate fetch interrupted");
+            return fetchSnapshot(endpoint);
+        } catch (IOException exception) {
+            log.warn("Failed to fetch rate from {}: {}", endpoint, exception.getMessage());
             return null;
-        } catch (IOException e) {
-            System.err.printf("Failed to fetch rate (IO): %s%n", e.getMessage());
-            return null;
-        } catch (RuntimeException e) {
-            System.err.printf("Failed to fetch rate (parse error): %s%n", e.getMessage());
+        } catch (RuntimeException exception) {
+            log.warn("Failed to parse rate from {}: {}", endpoint, exception.getMessage());
             return null;
         }
+    }
+
+    private RateSnapshot fetchSnapshot(URI endpoint) throws IOException {
+        HttpURLConnection connection = openConnection(endpoint);
+        try {
+            int status = connection.getResponseCode();
+            String responseBody = readBody(connection, status);
+            logResponse(endpoint, status, responseBody);
+            if (status != HttpURLConnection.HTTP_OK) {
+                return null;
+            }
+            return parser.parse(responseBody);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private HttpURLConnection openConnection(URI endpoint) throws IOException {
+        URL url = endpoint.toURL();
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+        connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+        connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty(clientHeaderName, clientName);
+        return connection;
+    }
+
+    private String readBody(HttpURLConnection connection, int status) throws IOException {
+        InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+        if (stream == null) {
+            return "";
+        }
+        try (InputStream inputStream = stream) {
+            return new String(readBytes(inputStream), StandardCharsets.UTF_8);
+        }
+    }
+
+    private byte[] readBytes(InputStream inputStream) throws IOException {
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        byte[] buffer = new byte[1024];
+        int read;
+        while ((read = inputStream.read(buffer)) != -1) {
+            outputStream.write(buffer, 0, read);
+        }
+        return outputStream.toByteArray();
+    }
+
+    private void logRequest(URI endpoint) {
+        log.info("Client request: endpoint={} client={}", endpoint, clientName);
+    }
+
+    private void logResponse(URI endpoint, int status, String responseBody) {
+        log.info("Client response: endpoint={} status={} body={}", endpoint, status, responseBody);
     }
 }

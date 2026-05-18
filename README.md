@@ -1,4 +1,4 @@
-﻿# software-design-2
+# software-design-2
 
 ## Требования
 
@@ -14,7 +14,15 @@
 - `zookeeper`: реестр сервисов
 - `prometheus` и `grafana`: стек мониторинга
 
-## Запуск ZooKeeper
+## Локальный запуск
+
+### 1. Сборка релизных артефактов
+
+```bash
+./scripts/build-release.sh
+```
+
+### 2. Запуск ZooKeeper
 
 ```bash
 docker compose -f monitoring/docker-compose.yml up -d zookeeper
@@ -24,7 +32,7 @@ docker compose -f monitoring/docker-compose.yml up -d zookeeper
 
 - `2181` — порт, по которому `service1`, `service2` и `client` подключаются к ZooKeeper
 
-## Запуск provider
+### 3. Запуск provider
 
 ```bash
 ./run-provider.sh 8080 localhost localhost:2181 /services/currency-rate-provider service1
@@ -38,17 +46,17 @@ docker compose -f monitoring/docker-compose.yml up -d zookeeper
 - `http://localhost:8081/api/rate`
 - `http://localhost:8081/actuator/prometheus`
 
-## Запуск client
+### 4. Запуск client
 
 ```bash
-./run-printer.sh localhost:2181 2 /services/currency-rate-provider client 8090
+./run-printer.sh localhost:2181 5 /services/currency-rate-provider client 8090
 ```
 
 Эндпоинт:
 
 - `http://localhost:8090/actuator/prometheus`
 
-## Запуск мониторинга
+### 5. Запуск мониторинга
 
 ```bash
 docker compose -f monitoring/docker-compose.yml up -d prometheus grafana
@@ -60,11 +68,80 @@ docker compose -f monitoring/docker-compose.yml up -d prometheus grafana
 - Grafana: `http://localhost:3000`
 - логин Grafana: `admin/admin`
 
-В репозитории имеются:
+В локальном сценарии Prometheus собирает метрики с хоста через порты `8080`, `8081` и `8090`
 
-- provisioning datasource для Prometheus
-- готовый dashboard `Rate Platform Overview`
-- scrape-конфигурация для `client`, `service1`, `service2` и `zookeeper`
+## Production-like запуск через Docker Compose
+
+### 1. Сборка образов
+
+```bash
+docker compose -f docker-compose.app.yml build
+```
+
+### 2. Запуск приложения
+
+```bash
+docker compose -f docker-compose.app.yml up -d
+```
+
+Будут подняты:
+
+- `zookeeper`
+- `service1`
+- `service2`
+- `client`
+- `prometheus`
+- `grafana`
+
+Эндпоинты:
+
+- `http://localhost:8090/actuator/prometheus`
+- `http://localhost:9090`
+- `http://localhost:3000`
+
+Остановка:
+
+```bash
+docker compose -f docker-compose.app.yml down
+```
+
+## Конфигурация
+
+Основные переменные окружения provider:
+
+- `SERVER_PORT`
+- `PROVIDER_INSTANCE_NAME`
+- `PROVIDER_ADVERTISED_HOST`
+- `PROVIDER_ZK_CONNECT`
+- `PROVIDER_REGISTRY_PATH`
+- `PROVIDER_ZK_SESSION_TIMEOUT`
+- `PROVIDER_ZK_CONNECT_TIMEOUT`
+- `APP_SHUTDOWN_TIMEOUT`
+
+Основные переменные окружения client:
+
+- `SERVER_PORT`
+- `PRINTER_INSTANCE_NAME`
+- `PRINTER_ZK_CONNECT`
+- `PRINTER_INTERVAL`
+- `PRINTER_REGISTRY_PATH`
+- `PRINTER_ZK_SESSION_TIMEOUT`
+- `PRINTER_ZK_CONNECT_TIMEOUT`
+- `PRINTER_HTTP_CONNECT_TIMEOUT`
+- `PRINTER_HTTP_READ_TIMEOUT`
+- `PRINTER_SHUTDOWN_TIMEOUT`
+- `APP_SHUTDOWN_TIMEOUT`
+
+Профили:
+
+- `dev` — локальный профиль по умолчанию
+- `prod` — используется в `docker-compose.app.yml`
+
+## Логи
+
+- provider и client пишут логи в консоль
+- логи контейнеров можно смотреть через `docker compose logs`
+- отдельные log-файлы приложением не создаются
 
 ## Метрики
 
@@ -111,3 +188,30 @@ docker compose -f pact-broker/docker-compose.yml up -d
 ```bash
 mvn -pl currency-rate-provider test -Dpactbroker.url=http://localhost:9292
 ```
+
+
+## Что изменено для 12-factor-app
+
+- `V. Сборка, релиз, выполнение`:
+  - сборка вынесена в отдельный шаг `./scripts/build-release.sh`
+  - `run-provider.sh` и `run-printer.sh` запускают уже собранные `jar`, а не `mvn spring-boot:run`
+  - для production-like запуска добавлены `Dockerfile` и `docker-compose.app.yml`
+
+- `IX. Одноразовость (Disposability)`:
+  - включён graceful shutdown через Spring Boot
+  - provider снимает регистрацию в ZooKeeper при остановке
+  - client завершает фоновую задачу аккуратно, без немедленного прерывания активного цикла
+
+- `X. Паритет разработки/работы приложения`:
+  - локальный и контейнерный запуск используют один и тот же собранный артефакт
+  - локальная среда по умолчанию работает с профилем `dev`
+  - контейнерный сценарий запускает сервисы с профилем `prod`
+
+- `XI. Журналирование (Logs)`:
+  - все сообщения приложения идут через стандартный логгер
+  - логи пишутся в консольный поток и читаются через `stdout`
+
+/+
+
+- убраны жёстко заданные IP-адреса из Prometheus-конфига для локального запуска
+- вынесены в конфигурацию таймауты ZooKeeper и HTTP-клиента у `rate-printer`

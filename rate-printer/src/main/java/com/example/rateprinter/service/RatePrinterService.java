@@ -21,12 +21,14 @@ public final class RatePrinterService {
 
     private final RateClient rateClient;
     private final Duration interval;
+    private final Duration shutdownTimeout;
     private final ScheduledExecutorService executor;
     private boolean started;
 
-    public RatePrinterService(RateClient rateClient, Duration interval) {
+    public RatePrinterService(RateClient rateClient, Duration interval, Duration shutdownTimeout) {
         this.rateClient = Objects.requireNonNull(rateClient, "rateClient");
         this.interval = Objects.requireNonNull(interval, "interval");
+        this.shutdownTimeout = Objects.requireNonNull(shutdownTimeout, "shutdownTimeout");
         this.executor = Executors.newSingleThreadScheduledExecutor();
     }
 
@@ -34,12 +36,38 @@ public final class RatePrinterService {
         if (started) {
             return;
         }
-        executor.scheduleAtFixedRate(this::printRate, 0, interval.toSeconds(), TimeUnit.SECONDS);
+        executor.scheduleAtFixedRate(this::safePrintRate, 0, interval.toMillis(), TimeUnit.MILLISECONDS);
         started = true;
     }
 
     public synchronized void stop() {
-        executor.shutdownNow();
+        if (!started) {
+            return;
+        }
+        started = false;
+        executor.shutdown();
+        awaitTermination();
+    }
+
+    private void awaitTermination() {
+        try {
+            if (!executor.awaitTermination(shutdownTimeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                log.warn("Rate printer did not stop within {}", shutdownTimeout);
+                executor.shutdownNow();
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            log.warn("Rate printer shutdown interrupted");
+            executor.shutdownNow();
+        }
+    }
+
+    private void safePrintRate() {
+        try {
+            printRate();
+        } catch (RuntimeException exception) {
+            log.warn("Rate print cycle failed: {}", exception.getMessage());
+        }
     }
 
     private void printRate() {
@@ -48,11 +76,7 @@ public final class RatePrinterService {
             log.warn("[{}] Rate is unavailable", now());
             return;
         }
-        log.info("[{}] {} = {} (as of {})",
-                now(),
-                snapshot.pair(),
-                snapshot.rate(),
-                snapshot.asOf());
+        log.info("[{}] {} = {} (as of {})", now(), snapshot.pair(), snapshot.rate(), snapshot.asOf());
     }
 
     private String now() {

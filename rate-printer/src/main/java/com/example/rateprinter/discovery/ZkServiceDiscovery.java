@@ -4,6 +4,8 @@ import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.WatchedEvent;
 import org.apache.zookeeper.Watcher;
 import org.apache.zookeeper.ZooKeeper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URI;
@@ -20,6 +22,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 
 public final class ZkServiceDiscovery implements ServiceDiscovery, Watcher {
+
+    private static final Logger log = LoggerFactory.getLogger(ZkServiceDiscovery.class);
 
     private final String connectString;
     private final String servicePath;
@@ -103,7 +107,7 @@ public final class ZkServiceDiscovery implements ServiceDiscovery, Watcher {
         try {
             refreshEndpointsWithWatch();
         } catch (IOException e) {
-            System.err.printf("Service discovery refresh failed: %s%n", e.getMessage());
+            log.warn("Service discovery refresh failed: {}", e.getMessage());
         }
     }
 
@@ -156,7 +160,7 @@ public final class ZkServiceDiscovery implements ServiceDiscovery, Watcher {
             if (e instanceof KeeperException || e instanceof InterruptedException) {
                 handleKeeperException("Failed to read node " + childPath, e);
             }
-            System.err.printf("Ignoring invalid endpoint at %s: %s%n", childPath, e.getMessage());
+            log.warn("Ignoring invalid endpoint at {}: {}", childPath, e.getMessage());
             return null;
         }
     }

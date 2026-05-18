@@ -19,21 +19,27 @@ import java.util.Objects;
 public final class HttpRateClient implements EndpointRateClient {
 
     private static final Logger log = LoggerFactory.getLogger(HttpRateClient.class);
-    private static final int CONNECT_TIMEOUT_MILLIS = (int) Duration.ofSeconds(2).toMillis();
-    private static final int READ_TIMEOUT_MILLIS = (int) Duration.ofSeconds(2).toMillis();
 
     private final RateParser parser;
     private final String clientName;
     private final String clientHeaderName;
+    private final int connectTimeoutMillis;
+    private final int readTimeoutMillis;
 
     public HttpRateClient(RateParser parser) {
-        this(parser, "rate-printer", "X-Client-Name");
+        this(parser, "rate-printer", "X-Client-Name", Duration.ofSeconds(2), Duration.ofSeconds(2));
     }
 
-    public HttpRateClient(RateParser parser, String clientName, String clientHeaderName) {
+    public HttpRateClient(RateParser parser,
+                          String clientName,
+                          String clientHeaderName,
+                          Duration connectTimeout,
+                          Duration readTimeout) {
         this.parser = Objects.requireNonNull(parser, "parser");
         this.clientName = Objects.requireNonNull(clientName, "clientName");
         this.clientHeaderName = Objects.requireNonNull(clientHeaderName, "clientHeaderName");
+        this.connectTimeoutMillis = toMillis(connectTimeout, "connectTimeout");
+        this.readTimeoutMillis = toMillis(readTimeout, "readTimeout");
     }
 
     @Override
@@ -70,11 +76,20 @@ public final class HttpRateClient implements EndpointRateClient {
         URL url = endpoint.toURL();
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("GET");
-        connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
-        connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+        connection.setConnectTimeout(connectTimeoutMillis);
+        connection.setReadTimeout(readTimeoutMillis);
         connection.setRequestProperty("Accept", "application/json");
         connection.setRequestProperty(clientHeaderName, clientName);
         return connection;
+    }
+
+    private int toMillis(Duration duration, String fieldName) {
+        Objects.requireNonNull(duration, fieldName);
+        long millis = duration.toMillis();
+        if (millis <= 0 || millis > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(fieldName + " must be between 1 ms and " + Integer.MAX_VALUE + " ms");
+        }
+        return (int) millis;
     }
 
     private String readBody(HttpURLConnection connection, int status) throws IOException {
